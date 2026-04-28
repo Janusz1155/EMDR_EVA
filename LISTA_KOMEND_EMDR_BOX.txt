@@ -1,0 +1,319 @@
+LISTA WSZYSTKICH KOMEND EMDR BOX v8.016
+===============================================
+Data utworzenia: 26.07.2025
+Wersja firmware: v8.016
+Plik źródłowy: emdr_box.ino
+
+SPIS TREŚCI:
+1. KOMENDY PODSTAWOWE (START/STOP)
+2. KOMENDY STATUSU URZĄDZEŃ (ON/OFF)
+3. KOMENDY PARAMETRÓW LAMPY
+4. KOMENDY PARAMETRÓW PULSATORÓW
+5. KOMENDY TRYBU USTAWCZEGO
+6. KOMENDY TESTOWE I DIAGNOSTYCZNE
+7. KOMENDY SYSTEMOWE
+8. ZALEŻNOŚCI I LOGIKA DZIAŁANIA
+9. HIERARCHIA KOMEND
+
+===============================================
+1. KOMENDY PODSTAWOWE (START/STOP)
+===============================================
+
+START
+-----
+Działanie: Uruchamia animację EMDR z aktualnymi ustawieniami
+Warunki działania:
+- Lampa: działa tylko jeśli lampEnabled=true AND blockLamp=false
+- Pulsatory: działają tylko jeśli pulsatorsEnabled=true AND blockPulsators=false
+Efekty:
+- Ustawia isActive = true
+- Wysyła sygnał "X" na początku cyklu (przez BLE)
+- Uruchamia startAnimation()
+- Resetuje liczniki cykli
+Odpowiedź: "Animacja uruchomiona\n"
+
+STOP
+----
+Działanie: Zatrzymuje animację i resetuje tryby ustawcze
+Efekty:
+- Ustawia isActive = false
+- Wywołuje stopAnimation()
+- Resetuje blockLamp = false, blockPulsators = false
+- Zatrzymuje wszystkie silniki i gaśnie wszystkie LED
+Odpowiedź: "Animacja zatrzymana\n"
+
+===============================================
+2. KOMENDY STATUSU URZĄDZEŃ (ON/OFF)
+===============================================
+
+LAMP_ON
+-------
+Działanie: Włącza status lampy (nie uruchamia animacji)
+Efekty: lampEnabled = true
+Odpowiedź: "Lampa włączona\n"
+Uwaga: Faktyczne uruchomienie następuje po komendzie START
+
+LAMP_OFF
+--------
+Działanie: Wyłącza status lampy i zatrzymuje animację lampy
+Efekty: 
+- lampEnabled = false
+- Jeśli animacja jest aktywna, gaśnie wszystkie LED
+Odpowiedź: "Lampa wyłączona\n"
+
+PULS_ON
+-------
+Działanie: Włącza status pulsatorów (nie uruchamia silników)
+Efekty: pulsatorsEnabled = true
+Odpowiedź: "Pulsatory włączone\n"
+Uwaga: Faktyczne uruchomienie następuje po komendzie START
+
+PULS_OFF
+--------
+Działanie: Wyłącza status pulsatorów i zatrzymuje aktywne silniki
+Efekty:
+- pulsatorsEnabled = false
+- Wywołuje stopLeftMotor() jeśli leftMotorActive
+- Wywołuje stopRightMotor() jeśli rightMotorActive
+Odpowiedź: "Pulsatory wyłączone\n"
+
+===============================================
+3. KOMENDY PARAMETRÓW LAMPY
+===============================================
+
+PER=wartość
+-----------
+Działanie: Ustawia okres animacji w milisekundach
+Zakres: 100-10000 ms
+Efekty:
+- period = wartość
+- Wywołuje calculateAnimationSpeed()
+Odpowiedź: "Okres ustawiony: {wartość}ms\n"
+Błąd: "ERROR: Okres musi być 100-10000ms\n"
+
+BRIGHT=wartość
+--------------
+Działanie: Ustawia jasność LED
+Zakres: 0-255
+Efekty:
+- brightness = wartość
+- FastLED.setBrightness(brightness)
+Odpowiedź: "Jasność ustawiona: {wartość}\n"
+Błąd: "ERROR: Jasność musi być 0-255\n"
+
+COLOR=wartość
+-------------
+Działanie: Ustawia kolor LED
+Zakres: 0-15 (16 predefiniowanych kolorów)
+Efekty:
+- colorNumber = wartość
+- color = getColorByNumber(colorNumber)
+- Test koloru na pierwszej diodzie (jeśli isActive)
+Odpowiedź: "Kolor ustawiony: {wartość}\n"
+Błąd: "ERROR: Kolor musi być 0-15\n"
+
+LAMP=tryb
+---------
+Działanie: Ustawia tryb pracy lampy
+Wartości: SWEEP, BLINK, OFF
+Efekty:
+- SWEEP: lampMode = LampMode::SWEEP
+- BLINK: lampMode = LampMode::BLINK  
+- OFF: lampMode = LampMode::OFF + stopAnimation()
+Odpowiedź: "Tryb lampy: {tryb}\n"
+Błąd: "ERROR: Nieznany tryb lampy (SWEEP/BLINK/OFF)\n"
+
+===============================================
+4. KOMENDY PARAMETRÓW PULSATORÓW
+===============================================
+
+PULS_LED=tryb
+-------------
+Działanie: Ustawia tryb diod pulsatorów
+Wartości: OFF, ON, SYNC
+Efekty:
+- OFF: pulsatorLEDMode = OFF + setPulsatorLEDs(false, false)
+- ON: pulsatorLEDMode = ON + setPulsatorLEDs(true, true)
+- SYNC: pulsatorLEDMode = SYNC + setPulsatorLEDs(false, false)
+Odpowiedź: "Dioda pulsatorów: {tryb}\n"
+Błąd: "ERROR: Nieznany tryb PULS_LED\n"
+
+INT=wartość
+-----------
+Działanie: Ustawia intensywność silników pulsatorów
+Zakres: 0-100 (procent mocy)
+Efekty: motorIntensity = wartość
+Odpowiedź: "Intensywność silników ustawiona: {wartość}\n"
+Błąd: "ERROR: Intensywność musi być 0-100\n"
+
+ACT=wartość
+-----------
+Działanie: Ustawia czas trwania impulsu silnika
+Zakres: 10-1000 ms
+Efekty: motorActionTime = wartość
+Odpowiedź: "Czas akcji silników ustawiony: {wartość}ms\n"
+Błąd: "ERROR: Czas akcji musi być 10-1000ms\n"
+
+===============================================
+5. KOMENDY TRYBU USTAWCZEGO
+===============================================
+
+LAMP_SET
+--------
+Działanie: Wchodzi w tryb ustawczy lampy
+Efekty:
+- blockPulsators = true (blokuje pulsatory)
+- blockLamp = false (odblokuje lampę)
+- startAnimation() + isActive = true
+Odpowiedź: "Tryb ustawczy lampy: animacja testowa, pulsatory zablokowane\n"
+Tryb: Tylko lampa działa, komendy pulsatorów ignorowane
+
+PULS_SET
+--------
+Działanie: Wchodzi w tryb ustawczy pulsatorów
+Efekty:
+- blockLamp = true (blokuje lampę)
+- blockPulsators = false (odblokuje pulsatory)
+- startAnimation() + isActive = true
+Odpowiedź: "Tryb ustawczy pulsatorów: animacja testowa, lampa zablokowana\n"
+Tryb: Tylko pulsatory działają, komendy lampy ignorowane
+
+WYJŚCIE Z TRYBU USTAWCZEGO:
+Automatyczne po komendach: STOP, SLEEP, HELP, STATUS
+Efekt: blockLamp = false, blockPulsators = false
+
+===============================================
+6. KOMENDY TESTOWE I DIAGNOSTYCZNE
+===============================================
+
+TEST_LED
+--------
+Działanie: Wykonuje test paska LED
+Efekty: Sekwencyjne świecenie każdej diody różnymi kolorami
+Odpowiedź: "Test LED rozpoczęty\n"
+
+COUNT_LED
+---------
+Działanie: Sprawdza liczbę dostępnych diod LED
+Odpowiedź: "Liczba LED: {NUM_LEDS}\n"
+
+BATT
+----
+Działanie: Zwraca status baterii (testowy)
+Odpowiedź: "Bateria: 85%, Ładowanie: wyłączone\n"
+Uwaga: Wartości hardkodowane dla testów
+
+===============================================
+7. KOMENDY SYSTEMOWE
+===============================================
+
+STATUS
+------
+Działanie: Zwraca pełny status systemu
+Informacje:
+- Stan animacji (aktywna/nieaktywna)
+- Status urządzeń (lampEnabled, pulsatorsEnabled)
+- Tryby blokowania (blockLamp, blockPulsators)
+- Parametry lampy (period, brightness, colorNumber, lampMode)
+- Parametry pulsatorów (motorIntensity, motorActionTime, pulsatorLEDMode)
+- Stan silników (leftMotorActive, rightMotorActive)
+- Stan przycisków i inne parametry systemowe
+
+HELP
+----
+Działanie: Wyświetla listę dostępnych komend
+Zawiera: Krótki opis każdej komendy z podstawową składnią
+
+SLEEP
+-----
+Działanie: Przechodzi w tryb głębokiego snu (deep sleep)
+Efekty: goToSleep("Preparing for sleep...")
+Wybudzenie: Przycisk GPIO4 (trzymaj 1.5s) lub reset
+
+===============================================
+8. ZALEŻNOŚCI I LOGIKA DZIAŁANIA
+===============================================
+
+HIERARCHIA URUCHAMIANIA:
+1. START sprawdza globalne flagi: lampEnabled, pulsatorsEnabled
+2. START sprawdza flagi blokowania: blockLamp, blockPulsators
+3. Urządzenie działa tylko jeśli: enabled=true AND block=false
+
+TRYBY BLOKOWANIA:
+- blockLamp=true: ignoruje komendy LAMP*, BRIGHT*, COLOR*, PER*
+- blockPulsators=true: ignoruje komendy PULS*, INT*, ACT*
+- Komendy systemowe (STOP, HELP, STATUS, SLEEP) zawsze działają
+
+STAN URZĄDZEŃ:
+- lampEnabled: czy lampa jest "włączona" (status)
+- pulsatorsEnabled: czy pulsatory są "włączone" (status) 
+- isActive: czy animacja obecnie działa
+- leftMotorActive/rightMotorActive: czy konkretny silnik działa
+
+RESET TRYBÓW:
+Komendy STOP, SLEEP, HELP, STATUS automatycznie:
+- Ustawiają blockLamp = false
+- Ustawiają blockPulsators = false
+- Wychodzą z trybu ustawczego
+
+===============================================
+9. HIERARCHIA KOMEND (PRIORYTET)
+===============================================
+
+NAJWYŻSZY PRIORYTET:
+1. LAMP_SET, PULS_SET (wejście w tryby ustawcze)
+2. STOP (zawsze zatrzymuje + resetuje tryby)
+
+ŚREDNI PRIORYTET:
+3. Sprawdzanie blokad trybów ustawczych
+4. START, BATT (podstawowe operacje)
+
+NISKI PRIORYTET:
+5. Komendy parametrów (PER=, BRIGHT=, COLOR=, LAMP=, INT=, ACT=, PULS_LED=)
+6. Komendy statusu (LAMP_ON/OFF, PULS_ON/OFF)
+7. Komendy systemowe (STATUS, HELP, TEST_LED, COUNT_LED, SLEEP)
+
+MECHANIZM BLOKOWANIA:
+- W trybie LAMP_SET: komendy PULS* są ignorowane
+- W trybie PULS_SET: komendy LAMP*, BRIGHT*, COLOR*, PER* są ignorowane
+- Komendy systemowe (STOP, HELP, STATUS, SLEEP) zawsze przechodzą
+
+===============================================
+PRZYKŁADY UŻYCIA:
+===============================================
+
+NORMALNA PRACA:
+1. LAMP_ON → "Lampa włączona"
+2. PULS_ON → "Pulsatory włączone"  
+3. PER=2000 → "Okres ustawiony: 2000ms"
+4. START → "Animacja uruchomiona" (działają lampa I pulsatory)
+
+TRYB USTAWCZY LAMPY:
+1. LAMP_SET → "Tryb ustawczy lampy..." (tylko lampa aktywna)
+2. BRIGHT=150 → "Jasność ustawiona: 150"
+3. COLOR=5 → "Kolor ustawiony: 5"
+4. PULS_ON → "Tryb ustawczy lampy: komendy pulsatorów ignorowane"
+5. STOP → Wyjście z trybu ustawczego
+
+TRYB USTAWCZY PULSATORÓW:
+1. PULS_SET → "Tryb ustawczy pulsatorów..." (tylko pulsatory aktywne)
+2. INT=80 → "Intensywność silników ustawiona: 80"
+3. ACT=200 → "Czas akcji silników ustawiony: 200ms"
+4. LAMP_ON → "Tryb ustawczy pulsatorów: komendy lampy ignorowane"
+5. STOP → Wyjście z trybu ustawczego
+
+===============================================
+UWAGI TECHNICZNE:
+===============================================
+
+- Wszystkie komendy są case-sensitive (wielkie litery)
+- Separatory: znak "=" dla parametrów liczbowych
+- Kodowanie: UTF-8 bez BOM (Arduino IDE requirement)
+- Komunikacja: BLE (Bluetooth Low Energy)
+- Sygnał synchronizacji: "X" wysyłany na początku każdego cyklu
+- Limit LED: NUM_LEDS (definowany w konfiguracji)
+- GPIO przycisku: GPIO4 (hardware control)
+
+===============================================
+KONIEC DOKUMENTACJI
+===============================================

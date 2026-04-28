@@ -1,0 +1,1 @@
+// Tutaj umieść stałe, UUID, limity, piny itp. 
